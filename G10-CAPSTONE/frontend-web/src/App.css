@@ -1,0 +1,4 @@
+/*
+ * Styles are loaded explicitly in App.jsx.
+ * This avoids PostCSS @import path resolution issues in the Vite development server.
+ */

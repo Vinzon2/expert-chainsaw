@@ -1,0 +1,29 @@
+head_first_name,head_middle_name,head_last_name,head_birth_date,head_sex,head_is_pwd,head_is_pregnant,household_id,household_name,email,contact_number,emergency_contact,street,barangay,sitio,purok_id,member_first_name,member_middle_name,member_last_name,member_birth_date,member_sex,member_relation,member_civil_status,member_education_level,member_occupation,member_is_pwd,member_is_pregnant
+Juan,Reyes,Dela Cruz,1961-04-12,M,N,N,HH-2026-0001,Dela Cruz Household,juandelacruz.hh01@example.com,09171234501,09181234501,101 Camansi St,Mambaling,Camansi,1,Juan,Reyes,Dela Cruz,1961-04-12,M,Head,Married,College,Carpenter,N,N
+,,,,,,,HH-2026-0001,,,,,,,,,Maria,Santos,Dela Cruz,1964-08-25,F,Spouse,Married,High School,Dressmaker,N,N
+Gabriel,Tan,Reyes,1985-11-15,M,Y,N,HH-2026-0002,Reyes Household,gabrielreyes.hh02@example.com,09171234502,09181234502,204 Club Road,Mambaling,Club,5,Gabriel,Tan,Reyes,1985-11-15,M,Head,Single,College,Accountant,Y,N
+,,,,,,,HH-2026-0002,,,,,,,,,Angela,Tan,Reyes,1988-06-10,F,Sibling,Single,College,Clerk,N,N
+Pedro,Garcia,Padilla,1992-05-18,M,N,N,HH-2026-0003,Padilla Household,pedropadilla.hh03@example.com,09171234503,09181234503,308 Kawayan Lane,Mambaling,Kawayan,10,Pedro,Garcia,Padilla,1992-05-18,M,Head,Married,High School,Fisherman,N,N
+,,,,,,,HH-2026-0003,,,,,,,,,Fatima,Alvarez,Padilla,1996-09-22,F,Spouse,Married,High School,Homemaker,N,Y
+Ana,Bautista,Torres,1989-02-14,F,N,N,HH-2026-0004,Torres Household,anatorres.hh04@example.com,09171234504,09181234504,412 Kolo Highway,Mambaling,Kolo,11,Ana,Bautista,Torres,1989-02-14,F,Head,Single,College,Teacher,N,N
+,,,,,,,HH-2026-0004,,,,,,,,,Lucas,Bautista,Torres,2018-10-05,M,Child,Single,Elementary,Student,N,N
+Renato,Lim,Navarro,1958-03-22,M,N,N,HH-2026-0005,Navarro Household,renatonavarro.hh05@example.com,09171234505,09181234505,518 Larima Path,Mambaling,Larima,49,Renato,Lim,Navarro,1958-03-22,M,Head,Married,High School,Vendor,N,N
+,,,,,,,HH-2026-0005,,,,,,,,,Corazon,Lim,Navarro,1962-11-09,F,Spouse,Married,High School,Homemaker,Y,N
+Roberto,Dizon,Mercado,1956-07-30,M,Y,N,HH-2026-0006,Mercado Household,robertomercado.hh06@example.com,09171234506,09181234506,605 Lawis Coastal Rd,Mambaling,Lawis,18,Roberto,Dizon,Mercado,1956-07-30,M,Head,Widowed,Elementary,Retired,Y,N
+,,,,,,,HH-2026-0006,,,,,,,,,Jose,Santos,Mercado,1984-03-12,M,Child,Single,College,Electrician,N,N
+Rosa,Mendoza,Flores,1978-12-08,F,N,N,HH-2026-0007,Flores Household,rosaflores.hh07@example.com,09171234507,09181234507,702 Manga Central,Mambaling,Manga,21,Rosa,Mendoza,Flores,1978-12-08,F,Head,Married,High School,Vendor,N,N
+,,,,,,,HH-2026-0007,,,,,,,,,Maya,Mendoza,Flores,2015-04-19,F,Child,Single,Elementary,Student,Y,N
+Carlos,Aquino,Gonzales,1995-01-20,M,N,N,HH-2026-0008,Gonzales Household,carlosgonzales.hh08@example.com,09171234508,09181234508,810 Manggasan Alley,Mambaling,Manggasan,26,Carlos,Aquino,Gonzales,1995-01-20,M,Head,Married,College,Driver,N,N
+,,,,,,,HH-2026-0008,,,,,,,,,Beatrice,Cruz,Gonzales,1998-07-14,F,Spouse,Married,College,Online Seller,N,Y
+Teresa,Ramos,Del Rosario,1959-10-02,F,N,N,HH-2026-0009,Del Rosario Household,teresadelrosario.hh08@example.com,09171234509,09181234509,915 Paglaum Ave,Mambaling,Paglaum,27,Teresa,Ramos,Del Rosario,1959-10-02,F,Head,Widowed,College,Baker,N,N
+,,,,,,,HH-2026-0009,,,,,,,,,Joaquin,Ramos,Del Rosario,2012-11-28,M,Grandchild,Single,High School,Student,N,N
+Dennis,Valderama,Santos,1987-08-14,M,N,N,HH-2026-0010,Santos Household,dennissantos.hh10@example.com,09171234510,09181234510,1012 San Isidro Way,Mambaling,San,32,Dennis,Valderama,Santos,1987-08-14,M,Head,Married,Vocational,Plumber,N,N
+,,,,,,,HH-2026-0010,,,,,,,,,Carmela,Diaz,Santos,1990-12-03,F,Spouse,Married,College,Cashier,N,N
+Antonio,Cruz,Salcedo,1975-06-19,M,Y,N,HH-2026-0011,Salcedo Household,antoniosalcedo.hh11@example.com,09171234511,09181234511,1105 Tromar Blvd,Mambaling,Tromar,36,Antonio,Cruz,Salcedo,1975-06-19,M,Head,Married,College,Security Guard,Y,N
+,,,,,,,HH-2026-0011,,,,,,,,,Luisa,Perez,Salcedo,1977-04-25,F,Spouse,Married,College,Cook,N,N
+Marites,Gomez,Castro,1994-02-11,F,N,Y,HH-2026-0012,Castro Household,maritescastro.hh12@example.com,09171234512,09181234512,1204 Tupas Interior,Mambaling,Tupas,38,Marites,Gomez,Castro,1994-02-11,F,Head,Single,College,Call Center Agent,N,Y
+,,,,,,,HH-2026-0012,,,,,,,,,Joshua,Gomez,Castro,2020-05-16,M,Child,Single,Elementary,Student,N,N
+Luis,Castro,Villanueva,1982-03-24,M,Y,N,HH-2026-0013,Villanueva Household,luisvillanueva.hh13@example.com,09171234513,09181234513,1320 Viking Compound,Mambaling,Viking,42,Luis,Castro,Villanueva,1982-03-24,M,Head,Married,College,Technician,Y,N
+,,,,,,,HH-2026-0013,,,,,,,,,Elena,Morales,Villanueva,1985-09-17,F,Spouse,Married,College,Tailor,N,N
+Patricia,Santiago,Lopez,1993-05-18,F,N,N,HH-2026-0014,Lopez Household,patricialopez.hh14@example.com,09171234514,09181234514,1403 Ybanez Extension,Mambaling,Ybanez Compounds,47,Patricia,Santiago,Lopez,1993-05-18,F,Head,Single,College,Nurse,N,N
+,,,,,,,HH-2026-0014,,,,,,,,,Sofia,Santiago,Lopez,2021-08-30,F,Child,Single,Elementary,None,N,N

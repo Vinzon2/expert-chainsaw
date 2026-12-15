@@ -1,0 +1,3 @@
+<?php
+// Scratch file cleaned
+

@@ -1,0 +1,55 @@
+pipeline {
+    agent any
+
+    environment {
+        APP_ENV       = 'testing'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Verify Environment') {
+            steps {
+                bat 'php -v'
+                bat 'composer -v'
+            }
+        }
+
+        stage('Backend - Install & Test') {
+            steps {
+                echo 'Installing Composer dependencies...'
+                bat 'composer install --no-interaction --prefer-dist --optimize-autoloader'
+
+                echo 'Preparing test configuration...'
+                bat 'if exist c:\\CAPSTONE\\EvaTrack\\.env (copy c:\\CAPSTONE\\EvaTrack\\.env .env) else (copy .env.example .env)'
+                bat 'php artisan key:generate --env=testing'
+
+                echo 'Running PHPUnit tests...'
+                bat 'php artisan test'
+            }
+        }
+
+        stage('Verify Swagger Documentation') {
+            steps {
+                echo 'Checking API documentation compilation...'
+                bat 'php artisan l5-swagger:generate'
+            }
+        }
+    }
+
+    post {
+        always {
+            cleanWs()
+        }
+        success {
+            echo 'Backend tests passed successfully!'
+        }
+        failure {
+            echo 'Backend build/test failed!'
+        }
+    }
+}

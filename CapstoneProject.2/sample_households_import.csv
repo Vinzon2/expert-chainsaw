@@ -1,0 +1,21 @@
+household_id,head_first_name,head_middle_name,head_last_name,head_birth_date,head_sex,head_is_pwd,head_is_pregnant,barangay,purok_sitio,street,contact_number,emergency_contact,member_first_name,member_middle_name,member_last_name,member_birth_date,member_sex,member_relation,member_civil_status,member_education_level,member_occupation,member_is_pwd,member_is_pregnant
+,Juan,Santos,Dela Cruz,1958-03-15,M,0,0,Mambaling,Camansi,C. Padilla St,09171110001,09171110002,Juan,Santos,Dela Cruz,1958-03-15,M,Head,Married,High School,Retired,0,0
+,,,,,,,,,,,,,Maria,Reyes,Dela Cruz,1961-07-22,F,Spouse,Married,High School,Housewife,0,0
+,Ricardo,Lopez,Santos,1984-05-10,M,1,0,Mambaling,Club,B. Aranas St,09172220001,09172220002,Ricardo,Lopez,Santos,1984-05-10,M,Head,Married,College Graduate,Freelancer,1,0
+,,,,,,,,,,,,,Elena,Torres,Santos,1987-11-14,F,Spouse,Married,College Graduate,Accountant,0,0
+,Antonio,Cruz,Reyes,1996-02-18,M,0,0,Mambaling,Kawayan,Tagunol St,09173330001,09173330002,Antonio,Cruz,Reyes,1996-02-18,M,Head,Married,Vocational,Electrician,0,0
+,,,,,,,,,,,,,Beatrice,Luna,Reyes,1999-08-30,F,Spouse,Married,College,Call Center Agent,0,1
+,Teresa,Navarro,Garcia,1990-09-05,F,0,0,Mambaling,Kolo,F. Llamas St,09174440001,09174440002,Teresa,Navarro,Garcia,1990-09-05,F,Head,Single,College Graduate,Teacher,0,0
+,,,,,,,,,,,,,Joshua,Navarro,Garcia,2016-04-12,M,Son,Single,Elementary,Student,0,0
+,Gloria,Perez,Mendoza,1952-01-20,F,0,0,Mambaling,Lawis,Alaska St,09175550001,09175550002,Gloria,Perez,Mendoza,1952-01-20,F,Head,Widowed,Elementary,None,0,0
+,,,,,,,,,,,,,Carlo,Perez,Mendoza,2007-06-18,M,Grandson,Single,High School,Student,1,0
+,Eduardo,Salazar,Ramos,1974-12-08,M,0,0,Mambaling,Manga,N. Bacalso Ave,09176660001,09176660002,Eduardo,Salazar,Ramos,1974-12-08,M,Head,Married,Vocational,Driver,0,0
+,,,,,,,,,,,,,Cynthia,Gomez,Ramos,1977-03-25,F,Spouse,Married,High School,Vendor,0,0
+,Angelica,Diaz,Flores,2002-10-15,F,0,1,Mambaling,Manggasan,Cabarrubias St,09177770001,09177770002,Angelica,Diaz,Flores,2002-10-15,F,Head,Single,High School,Cashier,0,1
+,,,,,,,,,,,,,Liam,Diaz,Flores,2024-05-02,M,Son,Single,None,None,0,0
+,Ferdinand,Castro,Bautista,1963-08-14,M,1,0,Mambaling,Paglaum,Katipunan St,09178880001,09178880002,Ferdinand,Castro,Bautista,1963-08-14,M,Head,Married,High School,Retired,1,0
+,,,,,,,,,,,,,Patricia,Morales,Bautista,1968-02-09,F,Spouse,Married,High School,Sari-Sari Store Owner,0,0
+,Ramon,Mercado,Villanueva,1988-11-23,M,0,0,Mambaling,San,Ganciang St,09179990001,09179990002,Ramon,Mercado,Villanueva,1988-11-23,M,Head,Widowed,College Graduate,IT Support,0,0
+,,,,,,,,,,,,,Chloe,Mercado,Villanueva,2020-09-17,F,Daughter,Single,Kindergarten,Student,0,0
+,Corazon,Aquino,Aquino,1956-04-03,F,0,0,Mambaling,Tromar,South Bus Terminal Rd,09170000001,09170000002,Corazon,Aquino,Aquino,1956-04-03,F,Head,Married,College Graduate,Pensioner,0,0
+,,,,,,,,,,,,,Benigno,Cojuangco,Aquino,1953-11-27,M,Spouse,Married,College Graduate,Pensioner,1,0
