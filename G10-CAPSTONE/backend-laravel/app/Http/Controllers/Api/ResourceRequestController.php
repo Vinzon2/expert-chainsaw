@@ -478,6 +478,11 @@ class ResourceRequestController extends Controller
         return $this->service->returnRequest($request, $requestId);
     }
 
+    public function rejectRequest(Request $request, string $requestId): JsonResponse
+    {
+        return $this->service->rejectRequest($request, $requestId);
+    }
+
     public function cancelRequest(Request $request, string $requestId): JsonResponse
     {
         return $this->service->cancelRequest($request, $requestId);

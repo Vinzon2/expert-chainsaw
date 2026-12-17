@@ -10,6 +10,24 @@ use RuntimeException;
 
 class ResourceRequestService
 {
+    private const STATUS_ORDER = [
+        'returned' => 0,
+        'needs_validation' => 1,
+        'verified' => 2,
+        'forwarded' => 3,
+        'fulfilled' => 4,
+    ];
+
+    private const ALLOWED_TRANSITIONS = [
+        'needs_validation' => ['verified', 'returned', 'rejected', 'cancelled'],
+        'verified' => ['forwarded'],
+        'forwarded' => ['fulfilled'],
+        'returned' => [],
+        'rejected' => [],
+        'fulfilled' => [],
+        'cancelled' => [],
+    ];
+
     private \App\Services\Shared\TrackingAidForwardingService $trackingAid;
     private \App\Presenters\ResourceRequestPresenter $presenter;
     private \App\Queries\ResourceRequestQuery $query;
@@ -106,14 +124,36 @@ class ResourceRequestService
         }
 
         $currentStatus = $this->presenter->statusKey($resourceRequest->validation_status ?? 'needs_validation');
+        $requestedStatus = $request->input('validation_status');
+
+        if (is_string($requestedStatus) && trim($requestedStatus) !== '') {
+            $nextStatus = $this->presenter->statusKey($requestedStatus);
+            if ($nextStatus !== $currentStatus) {
+                if ($transitionError = $this->transitionErrorResponse($resourceRequest, $nextStatus)) {
+                    return $transitionError;
+                }
+            }
+        }
 
         if (! in_array($currentStatus, ['needs_validation', 'returned'], true)) {
+            $currentMeta = $this->presenter->validation($currentStatus);
+
             return response()->json([
-                'message' => 'Only pending or returned requests can be edited.',
+                'message' => "Only pending or returned requests can be edited. Current status: {$currentMeta['label']}.",
+                'current_status' => $currentMeta,
             ], 422);
         }
 
         $validated = $this->validator->request($request);
+
+        if (! empty($validated['validation_status'])) {
+            $nextStatus = $this->presenter->statusKey($validated['validation_status']);
+            if ($nextStatus !== $currentStatus) {
+                if ($transitionError = $this->transitionErrorResponse($resourceRequest, $nextStatus)) {
+                    return $transitionError;
+                }
+            }
+        }
 
         $updated = $this->workflow->update($request, $resourceRequest, $requestId, $validated);
 
@@ -164,6 +204,10 @@ class ResourceRequestService
 
         $validated = $this->validator->decision($request);
 
+        if ($transitionError = $this->transitionErrorResponse($resourceRequest, $validated['validation_status'])) {
+            return $transitionError;
+        }
+
         $updated = $this->workflow->validate($request, $requestId, $resourceRequest, $validated);
 
         return response()->json([
@@ -184,12 +228,8 @@ class ResourceRequestService
             ], 404);
         }
 
-        $currentStatus = $this->presenter->statusKey($resourceRequest->validation_status ?? 'needs_validation');
-
-        if (in_array($currentStatus, ['returned', 'cancelled'], true)) {
-            return response()->json([
-                'message' => 'Returned or cancelled requests cannot be forwarded. Verify the request again first.',
-            ], 422);
+        if ($transitionError = $this->transitionErrorResponse($resourceRequest, 'forwarded')) {
+            return $transitionError;
         }
 
         $validated = $request->validate([
@@ -226,6 +266,10 @@ class ResourceRequestService
             ], 404);
         }
 
+        if ($transitionError = $this->transitionErrorResponse($resourceRequest, 'returned')) {
+            return $transitionError;
+        }
+
         $validated = $request->validate([
             'validation_notes' => ['required', 'string', 'max:100'],
             'missing_information' => ['nullable', 'string', 'max:2000'],
@@ -246,6 +290,37 @@ class ResourceRequestService
         ]);
     }
 
+    public function rejectRequest(Request $request, string $requestId): JsonResponse
+    {
+        $resourceRequest = $this->query->find($requestId);
+
+        if (! $resourceRequest) {
+            return response()->json([
+                'message' => 'Resource request was not found.',
+            ], 404);
+        }
+
+        if ($transitionError = $this->transitionErrorResponse($resourceRequest, 'rejected')) {
+            return $transitionError;
+        }
+
+        $validated = $request->validate([
+            'validation_notes' => ['required', 'string', 'max:100'],
+        ], [
+            'validation_notes.required' => 'Add a clear reason before rejecting the request.',
+            'validation_notes.max' => 'Rejection reason must not exceed 100 characters.',
+        ]);
+
+        $updated = $this->workflow->rejectRequest($request, $requestId, $resourceRequest, $validated);
+
+        return response()->json([
+            'message' => 'Resource request rejected.',
+            'data' => [
+                'request' => $updated,
+            ],
+        ]);
+    }
+
     public function cancelRequest(Request $request, string $requestId): JsonResponse
     {
         $resourceRequest = $this->query->find($requestId);
@@ -256,12 +331,8 @@ class ResourceRequestService
             ], 404);
         }
 
-        $currentStatus = $this->presenter->statusKey($resourceRequest->validation_status ?? 'needs_validation');
-
-        if (in_array($currentStatus, ['fulfilled', 'cancelled'], true)) {
-            return response()->json([
-                'message' => 'Completed or already cancelled requests cannot be cancelled.',
-            ], 422);
+        if ($transitionError = $this->transitionErrorResponse($resourceRequest, 'cancelled')) {
+            return $transitionError;
         }
 
         $validated = $request->validate([
@@ -288,6 +359,10 @@ class ResourceRequestService
             ], 404);
         }
 
+        if ($transitionError = $this->transitionErrorResponse($resourceRequest, 'fulfilled')) {
+            return $transitionError;
+        }
+
         $validated = $request->validate([
             'validation_notes' => ['nullable', 'string', 'max:2000'],
         ]);
@@ -300,6 +375,40 @@ class ResourceRequestService
                 'request' => $updated,
             ],
         ]);
+    }
+
+    private function transitionErrorResponse(object $resourceRequest, string $targetStatus): ?JsonResponse
+    {
+        $currentKey = $this->presenter->statusKey($resourceRequest->validation_status ?? 'needs_validation');
+        $nextKey = $this->presenter->statusKey($targetStatus);
+
+        $allowed = self::ALLOWED_TRANSITIONS[$currentKey] ?? [];
+        if (in_array($nextKey, $allowed, true)) {
+            return null;
+        }
+
+        $currentMeta = $this->presenter->validation($currentKey);
+        $nextMeta = $this->presenter->validation($nextKey);
+
+        $currentOrder = self::STATUS_ORDER[$currentKey] ?? null;
+        $nextOrder = self::STATUS_ORDER[$nextKey] ?? null;
+
+        if ($currentKey === $nextKey) {
+            $reason = "Request is already at status \"{$currentMeta['label']}\" ({$currentKey}).";
+        } elseif ($currentOrder !== null && $nextOrder !== null && $nextOrder < $currentOrder) {
+            $reason = "Cannot move request status backward from \"{$currentMeta['label']}\" ({$currentKey}) to \"{$nextMeta['label']}\" ({$nextKey}).";
+        } else {
+            $reason = "Cannot move request status from \"{$currentMeta['label']}\" ({$currentKey}) to \"{$nextMeta['label']}\" ({$nextKey}) out of order.";
+        }
+
+        return response()->json([
+            'message' => "{$reason} Current status: {$currentMeta['label']}.",
+            'current_status' => $currentMeta,
+            'data' => [
+                'request_id' => $resourceRequest->request_id,
+                'current_status' => $currentMeta,
+            ],
+        ], 422);
     }
 
     private function formatRequest(?object $row, bool $includeDetails = false): ?array

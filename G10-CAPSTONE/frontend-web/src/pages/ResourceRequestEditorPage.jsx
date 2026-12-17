@@ -61,10 +61,10 @@ export default function ResourceRequestEditorPage() {
           workspacePromise,
         ])
         const nextForm = formFromResourceRequest(data.request)
-        if (mode === 'validate') {
+        if (mode === 'validate' && nextForm.validation_status === 'needs_validation') {
           nextForm.validation_status = 'verified'
         }
-        if (mode === 'return') {
+        if (mode === 'return' && ['needs_validation', 'verified'].includes(nextForm.validation_status)) {
           nextForm.validation_status = 'returned'
         }
 

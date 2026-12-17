@@ -10,7 +10,7 @@ class ResourceRequestPresenter
 {
     private const SOURCES = ['evatrack'=>'EvaTrack','field_team'=>'Field team','evacuation_site'=>'Evacuation site','hq_desk'=>'HQ desk','household_mobile'=>'Household mobile','rescuer_mobile'=>'Rescuer mobile','shared_db'=>'EvaTrack request'];
     private const CATEGORIES = ['resource'=>'Resource','personnel'=>'Personnel','vehicle'=>'Vehicle / transport'];
-    private const STATUSES = ['needs_validation'=>'Pending','verified'=>'Validated','forwarded'=>'In Progress','returned'=>'Returned','fulfilled'=>'Completed','cancelled'=>'Cancelled'];
+    private const STATUSES = ['needs_validation'=>'Pending','verified'=>'Validated','forwarded'=>'In Progress','returned'=>'Returned','rejected'=>'Rejected','fulfilled'=>'Completed','cancelled'=>'Cancelled'];
 
     public function __construct(private TrackingAidForwardingService $trackingAid) {}
 
@@ -31,27 +31,30 @@ class ResourceRequestPresenter
         $valKey = $this->statusKey($row->validation_status ?? 'needs_validation');
         $liveStage = strtolower(trim((string) ($handoff['live_stage'] ?? '')));
 
+        if ($valKey === 'cancelled') {
+            return ['key' => 'cancelled', 'label' => 'Cancelled', 'tone' => 'gray'];
+        }
         if ($statusKey === 'delivered' || $valKey === 'fulfilled' || $liveStage === 'delivered') {
             return ['key' => 'delivered', 'label' => 'Delivered', 'tone' => 'green'];
         }
-        if (in_array($statusKey, ['rejected', 'returned'], true) || $valKey === 'returned') {
+        if (in_array($statusKey, ['rejected', 'returned'], true) || in_array($valKey, ['returned', 'rejected'], true)) {
             return ['key' => 'rejected', 'label' => 'Rejected', 'tone' => 'red'];
         }
         if ($statusKey === 'approved' || $liveStage === 'approved') {
             return ['key' => 'approved', 'label' => 'Approved', 'tone' => 'green'];
         }
-        if ($statusKey === 'acknowledged' || in_array($liveStage, ['acknowledged', 'loading', 'dispatched', 'in_transit', 'arrived'], true) || in_array($valKey, ['verified', 'forwarded'], true)) {
+        if ($statusKey === 'acknowledged' || in_array($liveStage, ['acknowledged', 'loading', 'dispatched', 'in_transit', 'arrived'], true) || $valKey === 'forwarded') {
             return ['key' => 'acknowledged', 'label' => 'Acknowledged', 'tone' => 'blue'];
         }
         return ['key' => 'pending', 'label' => 'Pending', 'tone' => 'amber'];
     }
-    public function statusKey(?string $status):string{$key=str_replace([' ','-'],'_',strtolower(trim((string)$status)));return match($key){'validated','approved','verify'=>'verified','return_for_info','return'=>'returned','cancel','canceled'=>'cancelled','rejected'=>'returned','pending',''=>'needs_validation',default=>$key};}
+    public function statusKey(?string $status):string{$key=str_replace([' ','-'],'_',strtolower(trim((string)$status)));return match($key){'validated','approved','verify'=>'verified','return_for_info','return'=>'returned','reject'=>'rejected','cancel','canceled'=>'cancelled','pending',''=>'needs_validation',default=>$key};}
     public function sourceKey(?string $source):string{$key=str_replace([' ','-'],'_',strtolower(trim((string)$source)));return array_key_exists($key,self::SOURCES)?$key:($key?:'shared_db');}
     public function categoryKey(?string $category):string{$key=str_replace([' ','-'],'_',strtolower(trim((string)$category)));return array_key_exists($key,self::CATEGORIES)?$key:($key?:'resource');}
     public function sourceLabel(?string $source):string{$key=$this->sourceKey($source);return self::SOURCES[$key]??$this->label($source);}
     public function sourceSystem(?string $source):array{$evatrack=in_array($this->sourceKey($source),['shared_db','evatrack','evacuation_site'],true);return['key'=>$evatrack?'evatrack':'resqperation','label'=>$evatrack?'EvaTrack':'ResQperation'];}
     public function categoryLabel(?string $category):string{$key=$this->categoryKey($category);return self::CATEGORIES[$key]??$this->label($category);}
-    public function validation(?string $status):array{$key=$this->statusKey($status?:'needs_validation');return['key'=>$key,'label'=>self::STATUSES[$key]??$this->label($key),'tone'=>match($key){'verified','fulfilled'=>'green','forwarded'=>'blue','returned'=>'amber','cancelled'=>'gray',default=>'amber'}];}
+    public function validation(?string $status):array{$key=$this->statusKey($status?:'needs_validation');return['key'=>$key,'label'=>self::STATUSES[$key]??$this->label($key),'tone'=>match($key){'verified','fulfilled'=>'green','forwarded'=>'blue','returned'=>'amber','rejected'=>'red','cancelled'=>'gray',default=>'amber'}];}
     public function urgency(?string $key, ?string $label = null, mixed $id = null): array
     {
         $key = strtolower(trim((string) $key));

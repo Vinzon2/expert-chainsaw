@@ -274,6 +274,123 @@ class ResourceRequestWriteWorkflowTest extends TestCase
             $this->assertStringContainsString('limit 500', $sql);
         }
     }
+
+    public function test_status_moves_forward_in_order_and_refuses_backward_or_skipped_transitions_with_current_status(): void
+    {
+        $tracking = $this->createMock(TrackingAidForwardingService::class);
+        $tracking->method('forwardRequest')->willReturn([
+            'tracking_reference' => 'TRK-2026-0001',
+            'forwarded_at' => now()->toDateTimeString(),
+            'table' => 'resqperation_forwarded_requests',
+        ]);
+        $this->app->instance(TrackingAidForwardingService::class, $tracking);
+
+        $service = app(\App\Services\Web\ResourceRequestService::class);
+
+        // Skipping verified (needs_validation -> forwarded / fulfilled) is refused and shows current status
+        $skipForward = $service->forward(Request::create('/api/v1/resource-requests/RR-1/forward', 'POST'), 'RR-1');
+        $this->assertSame(422, $skipForward->getStatusCode());
+        $this->assertStringContainsString('Pending', $skipForward->getData(true)['message']);
+        $this->assertSame('needs_validation', $skipForward->getData(true)['current_status']['key']);
+
+        $skipComplete = $service->complete(Request::create('/api/v1/resource-requests/RR-1/complete', 'POST'), 'RR-1');
+        $this->assertSame(422, $skipComplete->getStatusCode());
+        $this->assertStringContainsString('Pending', $skipComplete->getData(true)['message']);
+        $this->assertSame('needs_validation', $skipComplete->getData(true)['current_status']['key']);
+
+        // 1. Valid step: needs_validation -> verified
+        $verified = $service->validateResource(
+            Request::create('/api/v1/resource-requests/RR-1/validate', 'POST', ['validation_status' => 'verified']),
+            'RR-1'
+        );
+        $this->assertSame(200, $verified->getStatusCode());
+
+        // Refuses moving back: verified -> needs_validation
+        $backToPending = $service->validateResource(
+            Request::create('/api/v1/resource-requests/RR-1/validate', 'POST', ['validation_status' => 'needs_validation']),
+            'RR-1'
+        );
+        $this->assertSame(422, $backToPending->getStatusCode());
+        $this->assertStringContainsString('Validated', $backToPending->getData(true)['message']);
+        $this->assertSame('verified', $backToPending->getData(true)['current_status']['key']);
+
+        // 2. Valid step: verified -> forwarded
+        $forwarded = $service->forward(
+            Request::create('/api/v1/resource-requests/RR-1/forward', 'POST', ['tracking_reference' => 'TRK-2026-0001']),
+            'RR-1'
+        );
+        $this->assertSame(200, $forwarded->getStatusCode());
+
+        // Refuses moving back: forwarded -> verified or returned
+        $backToVerified = $service->validateResource(
+            Request::create('/api/v1/resource-requests/RR-1/validate', 'POST', ['validation_status' => 'verified']),
+            'RR-1'
+        );
+        $this->assertSame(422, $backToVerified->getStatusCode());
+        $this->assertStringContainsString('In Progress', $backToVerified->getData(true)['message']);
+        $this->assertSame('forwarded', $backToVerified->getData(true)['current_status']['key']);
+
+        $backToReturned = $service->returnRequest(
+            Request::create('/api/v1/resource-requests/RR-1/return', 'POST', ['validation_notes' => 'Too late']),
+            'RR-1'
+        );
+        $this->assertSame(422, $backToReturned->getStatusCode());
+        $this->assertStringContainsString('In Progress', $backToReturned->getData(true)['message']);
+
+        // 3. Valid step: forwarded -> fulfilled
+        $completed = $service->complete(Request::create('/api/v1/resource-requests/RR-1/complete', 'POST'), 'RR-1');
+        $this->assertSame(200, $completed->getStatusCode());
+
+        // Refuses moving back from fulfilled to any earlier/terminal state
+        $backFromCompleted = $service->forward(Request::create('/api/v1/resource-requests/RR-1/forward', 'POST'), 'RR-1');
+        $this->assertSame(422, $backFromCompleted->getStatusCode());
+        $this->assertStringContainsString('Completed', $backFromCompleted->getData(true)['message']);
+        $this->assertSame('fulfilled', $backFromCompleted->getData(true)['current_status']['key']);
+
+        $cancelCompleted = $service->cancelRequest(Request::create('/api/v1/resource-requests/RR-1/cancel', 'POST'), 'RR-1');
+        $this->assertSame(422, $cancelCompleted->getStatusCode());
+        $this->assertStringContainsString('Completed', $cancelCompleted->getData(true)['message']);
+
+        // DB remains at fulfilled
+        $this->assertSame('fulfilled', DB::table('resource_requests')->where('request_id', 'RR-1')->value('validation_status'));
+    }
+
+    public function test_returned_and_cancelled_requests_refuse_backward_or_later_transitions_with_current_status(): void
+    {
+        $tracking = $this->createMock(TrackingAidForwardingService::class);
+        $this->app->instance(TrackingAidForwardingService::class, $tracking);
+        $service = app(\App\Services\Web\ResourceRequestService::class);
+
+        ResourceRequest::create([
+            'request_id' => 'RR-RET', 'request_source' => 'hq_desk', 'category' => 'resource',
+            'requested_by' => 'Requester', 'resource_type' => 'Water', 'quantity' => 2, 'unit' => 'boxes',
+            'urgency_id' => 1, 'status_id' => 1, 'validation_status' => 'needs_validation',
+        ]);
+        $returned = $service->returnRequest(
+            Request::create('/api/v1/resource-requests/RR-RET/return', 'POST', ['validation_notes' => 'Missing info']),
+            'RR-RET'
+        );
+        $this->assertSame(200, $returned->getStatusCode());
+
+        $updateBack = $service->update(Request::create('/api/v1/resource-requests/RR-RET', 'PATCH', [
+            'request_source' => 'hq_desk', 'category' => 'resource', 'requested_by' => 'Requester',
+            'resource_type' => 'Water', 'quantity' => 2, 'validation_status' => 'needs_validation',
+        ]), 'RR-RET');
+        $this->assertSame(422, $updateBack->getStatusCode());
+        $this->assertStringContainsString('Returned', $updateBack->getData(true)['message']);
+        $this->assertSame('returned', $updateBack->getData(true)['current_status']['key']);
+
+        $cancelRes = $service->cancelRequest(Request::create('/api/v1/resource-requests/RR-1/cancel', 'POST'), 'RR-1');
+        $this->assertSame(200, $cancelRes->getStatusCode());
+
+        $verifyCancelled = $service->validateResource(
+            Request::create('/api/v1/resource-requests/RR-1/validate', 'POST', ['validation_status' => 'verified']),
+            'RR-1'
+        );
+        $this->assertSame(422, $verifyCancelled->getStatusCode());
+        $this->assertStringContainsString('Cancelled', $verifyCancelled->getData(true)['message']);
+        $this->assertSame('cancelled', $verifyCancelled->getData(true)['current_status']['key']);
+    }
 }
 
 

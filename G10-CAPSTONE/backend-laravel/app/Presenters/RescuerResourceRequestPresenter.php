@@ -13,6 +13,14 @@ class RescuerResourceRequestPresenter
         ];
     }
 
+    private const ALLOWED_TRANSITIONS = [
+        'need_validation' => ['verified', 'returned', 'cancelled'],
+        'verified'        =>['forwarded', 'returned', 'cancelled'],
+        'forwarded'       =>['fulfiled', 'cancelled'],
+        'fulfilled'       =>[],
+        'returned'        =>[],
+        'cancelled'       =>[],
+    ];
     public function location(?string $description): string
     {
         if (! $description) {

@@ -35,10 +35,11 @@ export default function ResourceValidationModal({
   const isValidate = mode === 'validate'
   const isReturn = mode === 'return'
   const isForward = mode === 'forward'
-  const canReview = canApprove && (isView || isValidate) && ['needs_validation', 'returned'].includes(form.validation_status)
+  const currentStatus = requestRecord?.validation?.key || form.validation_status || 'needs_validation'
+  const canReview = canApprove && (isView || isValidate) && currentStatus === 'needs_validation'
   const isReadOnly = isView || isForward
   const requestFieldsDisabled = !isCreate && !isEdit
-  const decisionDisabled = !isValidate
+  const decisionDisabled = !isValidate || ['returned', 'fulfilled', 'cancelled'].includes(currentStatus)
   const modalTitle = modalTitleFor(mode)
   const modalSub = modalSubFor(mode, selectedRequestId)
   const sourceOptions = options.sources || []
@@ -47,7 +48,7 @@ export default function ResourceValidationModal({
   const urgencyOptions = options.urgencies || []
   const statusOptions = options.statuses || []
   const validationOptions = statusOptions.filter((status) => ['needs_validation', 'verified', 'cancelled'].includes(status.key))
-  const displayedStatusOptions = statusOptionsForMode(mode, form.validation_status, statusOptions, validationOptions)
+  const displayedStatusOptions = statusOptionsForMode(mode, currentStatus, statusOptions, validationOptions)
 
   function setField(key, value) {
     setForm((current) => ({ ...current, [key]: value }))
@@ -132,16 +133,10 @@ export default function ResourceValidationModal({
             <div className="rr-dossier-hero-actions">
               <Badge tone={statusTone}>{statusLabel}</Badge>
               {canReview && (
-                <>
-                  <button className="rr-act-btn is-warn" type="button" disabled={isSaving} onClick={onOpenReturn}>
-                    <Undo2 size={13} />
-                    <span>Return</span>
-                  </button>
-                  <button className="rr-act-btn is-primary" type="button" disabled={isSaving} onClick={onValidate}>
-                    <FileCheck2 size={13} />
-                    <span>Validate &amp; Forward</span>
-                  </button>
-                </>
+                <button className="rr-act-btn is-primary" type="button" disabled={isSaving} onClick={onValidate}>
+                  <FileCheck2 size={13} />
+                  <span>Validate &amp; Forward</span>
+                </button>
               )}
             </div>
           </div>
@@ -486,13 +481,26 @@ export default function ResourceValidationModal({
               <>
                 <button className="btn btn-warning btn-sm" type="button" disabled={isSaving} onClick={onOpenReturn}>
                   <Undo2 size={14} />
-                  Return request
+                  Return
                 </button>
-                <button className="btn btn-primary btn-sm" type="button" disabled={isSaving} onClick={onValidate}>
-                  <FileCheck2 size={14} />
-                  Validate and forward
-                </button>
+                {isValidate ? (
+                  <button className="btn btn-primary btn-sm" type="submit" disabled={isSaving}>
+                    <FileCheck2 size={14} />
+                    {isSaving ? 'Saving...' : 'Save validation'}
+                  </button>
+                ) : (
+                  <button className="btn btn-primary btn-sm" type="button" disabled={isSaving} onClick={onValidate}>
+                    <FileCheck2 size={14} />
+                    Validate and forward
+                  </button>
+                )}
               </>
+            )}
+            {canApprove && isValidate && currentStatus === 'verified' && (
+              <button className="btn btn-primary btn-sm" type="button" disabled={isSaving} onClick={onForward}>
+                <Send size={14} />
+                {isSaving ? 'Forwarding...' : 'Forward to TrackingAid'}
+              </button>
             )}
             {isCreate && (
               <button className="btn btn-primary btn-sm" type="submit" disabled={isSaving}>
@@ -509,7 +517,7 @@ export default function ResourceValidationModal({
             {isReturn && (
               <button className="btn btn-warning btn-sm" type="button" disabled={isSaving} onClick={onReturn}>
                 <Undo2 size={14} />
-                {isSaving ? 'Returning...' : 'Return request'}
+                {isSaving ? 'Returning...' : 'Return'}
               </button>
             )}
             {isForward && (
@@ -530,7 +538,7 @@ function modalTitleFor(mode) {
     create: 'New request record',
     edit: 'Edit request record',
     validate: 'Validate request',
-    return: 'Return request',
+    return: 'Return',
     forward: 'Forward request',
     view: 'Request record',
   }[mode] || 'Request record'
@@ -560,13 +568,30 @@ function modalSubFor(mode, requestId) {
   return `${requestId || 'Request'} - read-only record`
 }
 
+const ALLOWED_FORWARD_STATUSES = {
+  needs_validation: ['needs_validation', 'verified', 'cancelled'],
+  verified: ['verified', 'forwarded'],
+  forwarded: ['forwarded', 'fulfilled'],
+  returned: ['returned'],
+  fulfilled: ['fulfilled'],
+  cancelled: ['cancelled'],
+}
+
 function statusOptionsForMode(mode, currentStatus, statusOptions, validationOptions) {
   if (mode === 'return') {
     return [{ key: 'returned', label: 'Returned' }]
   }
 
-  if (mode === 'validate' || mode === 'create') {
+  if (mode === 'create') {
     return validationOptions
+  }
+
+  if (mode === 'validate' || mode === 'edit') {
+    const allowedKeys = ALLOWED_FORWARD_STATUSES[currentStatus] || [currentStatus]
+    const filtered = statusOptions.filter((status) => allowedKeys.includes(status.key))
+    if (filtered.length > 0) {
+      return filtered
+    }
   }
 
   const hasCurrentStatus = statusOptions.some((status) => status.key === currentStatus)

@@ -182,6 +182,28 @@ class ResourceRequestWriteWorkflow
         }, 3);
     }
 
+    public function rejectRequest(Request $request, string $id, object $row, array $v): array
+    {
+        return DB::transaction(function () use ($request, $id, $row, $v): array {
+            $now = now();
+            $old = $this->format($row, true);
+            $notes = $v['validation_notes'] ?? 'Request rejected by HQ.';
+            ResourceRequest::query()->where('request_id', $id)->update([
+                'validation_status' => 'rejected',
+                'handled_by' => $request->user()?->user_id,
+                'status_id' => $this->query->statusId('rejected'),
+                'updated_at' => $now,
+            ]);
+            $this->trackingAid->syncRequestStatus($id, 'rejected', $now);
+            $this->trackingAid->restoreStock($row->item_name ?? null, null, (int) $row->quantity, $id);
+            $this->query->insertValidation($id, 'rejected', $request->user()?->user_id, $notes, null, null, $now);
+            $result = $this->format($this->query->find($id), true);
+            $this->audit($request, 'reject', $id, $old, $result);
+
+            return $result;
+        }, 3);
+    }
+
     public function deductStock(?string $itemName, ?string $sku, int $quantity, ?string $id = null): array
     {
         return $this->trackingAid->deductStock($itemName, $sku, $quantity, $id);

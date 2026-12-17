@@ -62,8 +62,10 @@ class ResourceRequestQuery
         } elseif ($request->query('workflow') === 'monitoring') {
             if ($status === 'all') {
                 $q->where(fn ($query) => $query
-                    ->whereIn('rrs.status_key', ['acknowledged', 'approved', 'rejected', 'returned', 'delivered'])
-                    ->orWhereIn('rr.validation_status', ['verified', 'validated', 'forwarded', 'fulfilled', 'returned', 'rejected']));
+                    ->where(fn ($inner) => $inner
+                        ->whereIn('rrs.status_key', ['acknowledged', 'approved', 'rejected', 'returned', 'delivered'])
+                        ->whereNotIn('rr.validation_status', ['needs_validation', 'verified', 'validated', 'cancelled']))
+                    ->orWhereIn('rr.validation_status', ['forwarded', 'fulfilled', 'returned', 'rejected']));
             }
         }
         if ($request->query('workflow') === 'monitoring') {
@@ -78,8 +80,10 @@ class ResourceRequestQuery
     {
         $query->where(function ($q) use ($status): void {
             if ($status === 'acknowledged') {
-                $q->where('rrs.status_key', 'acknowledged')
-                    ->orWhere(fn ($inner) => $inner->whereNull('rrs.status_key')->whereIn('rr.validation_status', ['verified', 'validated', 'forwarded']));
+                $q->where(fn ($inner) => $inner
+                    ->where('rrs.status_key', 'acknowledged')
+                    ->whereNotIn('rr.validation_status', ['needs_validation', 'verified', 'validated']))
+                    ->orWhere('rr.validation_status', 'forwarded');
                 return;
             }
             if ($status === 'approved') {
@@ -87,7 +91,9 @@ class ResourceRequestQuery
                 return;
             }
             if ($status === 'rejected') {
-                $q->whereIn('rrs.status_key', ['rejected', 'returned'])
+                $q->where(fn ($inner) => $inner
+                    ->whereIn('rrs.status_key', ['rejected', 'returned'])
+                    ->where('rr.validation_status', '<>', 'cancelled'))
                     ->orWhereIn('rr.validation_status', ['rejected', 'returned']);
                 return;
             }
@@ -155,7 +161,9 @@ class ResourceRequestQuery
         $today=ResourceRequest::query()->whereBetween('released_for_tracking_at',[Carbon::today(),Carbon::today()->endOfDay()])->count();
         $acknowledgedCount = ResourceRequest::query()->from('resource_requests as rr')
             ->leftJoin('resource_request_status as rrs', 'rrs.status_id', '=', 'rr.status_id')
-            ->where(fn ($q) => $q->where('rrs.status_key', 'acknowledged')->orWhere(fn ($inner) => $inner->whereNull('rrs.status_key')->whereIn('rr.validation_status', ['verified', 'validated', 'forwarded'])))
+            ->where(fn ($q) => $q
+                ->where(fn ($inner) => $inner->where('rrs.status_key', 'acknowledged')->whereNotIn('rr.validation_status', ['needs_validation', 'verified', 'validated']))
+                ->orWhere('rr.validation_status', 'forwarded'))
             ->count();
         $approvedCount = ResourceRequest::query()->from('resource_requests as rr')
             ->leftJoin('resource_request_status as rrs', 'rrs.status_id', '=', 'rr.status_id')
@@ -163,7 +171,9 @@ class ResourceRequestQuery
             ->count();
         $rejectedCount = ResourceRequest::query()->from('resource_requests as rr')
             ->leftJoin('resource_request_status as rrs', 'rrs.status_id', '=', 'rr.status_id')
-            ->where(fn ($q) => $q->whereIn('rrs.status_key', ['rejected', 'returned'])->orWhereIn('rr.validation_status', ['rejected', 'returned']))
+            ->where(fn ($q) => $q
+                ->where(fn ($inner) => $inner->whereIn('rrs.status_key', ['rejected', 'returned'])->where('rr.validation_status', '<>', 'cancelled'))
+                ->orWhereIn('rr.validation_status', ['rejected', 'returned']))
             ->count();
         $deliveredCount = ResourceRequest::query()->from('resource_requests as rr')
             ->leftJoin('resource_request_status as rrs', 'rrs.status_id', '=', 'rr.status_id')
@@ -293,10 +303,14 @@ class ResourceRequestQuery
     private function puroks():array{return DB::table('sitios')->whereNotNull('sitio_name')->where('sitio_name','<>','')->select('sitio_name')->distinct()->orderBy('sitio_name')->pluck('sitio_name')->values()->all();}
     public function statusId(string $status): ?int
     {
-        $key = match ($this->presenter->statusKey($status)) {
-            'verified', 'forwarded' => 'acknowledged',
-            'returned' => 'returned',
-            'cancelled' => 'cancelled',
+        $normalized = $this->presenter->statusKey($status);
+        if ($normalized === 'cancelled') {
+            return null;
+        }
+
+        $key = match ($normalized) {
+            'forwarded' => 'acknowledged',
+            'returned' => 'rejected',
             'fulfilled' => 'delivered',
             default => 'pending',
         };
@@ -307,7 +321,7 @@ class ResourceRequestQuery
         if ($key === 'acknowledged' && isset($this->statusKeyIds['approved'])) {
             return $this->statusKeyIds['approved'];
         }
-        if (in_array($key, ['returned', 'cancelled'], true) && isset($this->statusKeyIds['rejected'])) {
+        if ($key === 'rejected' && isset($this->statusKeyIds['rejected'])) {
             return $this->statusKeyIds['rejected'];
         }
         return null;

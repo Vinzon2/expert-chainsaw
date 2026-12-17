@@ -20,8 +20,11 @@ export default function ResourceRequestDetailDrawer({
   isOpen,
   mode = 'view', // 'view' | 'tracking'
   onClose,
+  onValidate,
+  onForward,
   onValidateAndForward,
   onReturn,
+  onReject,
   onCancel,
   onEdit,
   canApprove = false,
@@ -31,6 +34,7 @@ export default function ResourceRequestDetailDrawer({
 
   const handoffStep = getHandoffStep(request)
   const isAwaitingAcknowledge = request.validation?.key === 'needs_validation'
+  const isValidated = request.validation?.key === 'verified'
   const isReturned = request.validation?.key === 'returned'
   const isTrackingMode = mode === 'tracking'
 
@@ -78,23 +82,36 @@ export default function ResourceRequestDetailDrawer({
 
   const footer = (
     <div className="mf rr-ref-footer">
-      {isAwaitingAcknowledge ? (
+      {(isAwaitingAcknowledge || isValidated) ? (
         <>
           <div className="rr-view-footer-left">
-            {canApprove && (
+            {canApprove && isAwaitingAcknowledge && (
               <button
                 className="rr-ref-action-btn is-primary"
                 type="button"
                 disabled={isProcessing}
-                onClick={() => onValidateAndForward(request)}
-                title="Acknowledge Request"
-                aria-label="Acknowledge Request"
+                onClick={() => (onValidate ? onValidate(request) : onValidateAndForward(request))}
+                title="Validate Request"
+                aria-label="Validate Request"
               >
                 <CheckCircle2 size={15} />
-                <span>{isProcessing ? 'Acknowledging…' : 'Acknowledge'}</span>
+                <span>{isProcessing ? 'Validating…' : 'Validate'}</span>
               </button>
             )}
-            {canApprove && (
+            {canApprove && isValidated && (
+              <button
+                className="rr-ref-action-btn is-primary"
+                type="button"
+                disabled={isProcessing}
+                onClick={() => (onForward ? onForward(request) : onValidateAndForward(request))}
+                title="Forward to TrackingAid"
+                aria-label="Forward to TrackingAid"
+              >
+                <Send size={15} />
+                <span>{isProcessing ? 'Forwarding…' : 'Acknowledge & Forward'}</span>
+              </button>
+            )}
+            {canApprove && isAwaitingAcknowledge && (
               <button
                 className="rr-ref-action-btn is-danger"
                 type="button"
@@ -107,17 +124,16 @@ export default function ResourceRequestDetailDrawer({
                 <span>Return</span>
               </button>
             )}
-            {canApprove && onCancel && (
+            {canApprove && isAwaitingAcknowledge && onReject && (
               <button
-                className="rr-ref-action-btn"
+                className="rr-ref-action-btn is-danger"
                 type="button"
                 disabled={isProcessing}
-                onClick={() => onCancel(request)}
-                title="Cancel Request"
-                aria-label="Cancel Request"
+                onClick={() => onReject(request)}
+                title="Reject Request"
+                aria-label="Reject Request"
               >
-                <XCircle size={15} />
-                <span>Cancel</span>
+                <XCircle size={15} />                  <span>Reject</span>
               </button>
             )}
           </div>
@@ -136,21 +152,7 @@ export default function ResourceRequestDetailDrawer({
         </>
       ) : (
         <>
-          <div className="rr-view-footer-left">
-            {canApprove && handoffStep >= 4 && (
-              <button
-                className="rr-drawer-icon-btn is-danger"
-                type="button"
-                disabled={isProcessing}
-                onClick={() => onReturn(request)}
-                data-tooltip="Return Assets to Depot"
-                title="Return Assets to Depot"
-                aria-label="Return Assets to Depot"
-              >
-                <RotateCw size={16} />
-              </button>
-            )}
-          </div>
+          <div className="rr-view-footer-left" />
           {canApprove && onEdit && (
             <button
               className="rr-drawer-icon-btn is-right-tip"

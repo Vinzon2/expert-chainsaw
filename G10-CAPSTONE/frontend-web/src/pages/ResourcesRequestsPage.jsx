@@ -114,6 +114,40 @@ export default function ResourcesRequestsPage() {
     setInspectingRequest(null)
   }
 
+  async function handleValidateOnlyFromDrawer(request) {
+    setError('')
+    setIsProcessing(true)
+    try {
+      await validateResourceRequest(
+        request.request_id,
+        buildValidationPayload({ validation_status: 'verified', validation_notes: 'Validated via Inspection Drawer' })
+      )
+      handleCloseDrawer()
+      await loadRequests(`Request #${request.request_id} has been validated.`)
+    } catch (err) {
+      setError(resourceRequestErrorMessage(err, 'Unable to validate request.'))
+    } finally {
+      setIsProcessing(false)
+    }
+  }
+
+  async function handleForwardOnlyFromDrawer(request) {
+    setError('')
+    setIsProcessing(true)
+    try {
+      await forwardResourceRequest(
+        request.request_id,
+        buildForwardPayload({ validation_notes: 'Forwarded to TrackingAid' })
+      )
+      handleCloseDrawer()
+      await loadRequests(`Request #${request.request_id} successfully forwarded to TrackingAid.`)
+    } catch (err) {
+      setError(resourceRequestErrorMessage(err, 'Unable to forward request.'))
+    } finally {
+      setIsProcessing(false)
+    }
+  }
+
   async function handleValidateAndForwardFromDrawer(request) {
     setIsProcessing(true)
     try {
@@ -123,7 +157,7 @@ export default function ResourcesRequestsPage() {
       )
       await forwardResourceRequest(
         request.request_id,
-        buildForwardPayload({ forward_notes: 'Forwarded via Inspection Drawer' })
+        buildForwardPayload({ forward_notes: 'Forwarded to TrackingAid' })
       )
       handleCloseDrawer()
       await loadRequests(`Request #${request.request_id} successfully validated and forwarded to TrackingAid.`)
@@ -264,6 +298,8 @@ export default function ResourcesRequestsPage() {
         request={inspectingRequest}
         isOpen={Boolean(inspectingRequest)}
         onClose={handleCloseDrawer}
+        onValidate={handleValidateOnlyFromDrawer}
+        onForward={handleForwardOnlyFromDrawer}
         onValidateAndForward={handleValidateAndForwardFromDrawer}
         onReturn={handleReturnFromDrawer}
         onCancel={handleCancelFromDrawer}

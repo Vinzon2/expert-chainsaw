@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import {
   cancelResourceRequest,
+  rejectResourceRequest,
   returnResourceRequest,
   validateResourceRequest,
   forwardResourceRequest,
@@ -121,10 +122,12 @@ export default function RequestWorkflowPage() {
   const [inspectingRequest, setInspectingRequest] = useState(null)
   const [drawerMode, setDrawerMode] = useState('view') // 'view' | 'tracking'
   const [isProcessing, setIsProcessing] = useState(false)
+  const [actionError, setActionError] = useState('')
   const [successToast, setSuccessToast] = useState(null)
 
-  // Return Request Remark Modal State (max 100 chars)
+  // Return / Reject Remark Modal State (max 100 chars)
   const [returningRequest, setReturningRequest] = useState(null)
+  const [remarkAction, setRemarkAction] = useState('return')
   const [returnReason, setReturnReason] = useState('')
   const [returnError, setReturnError] = useState('')
   const [isReturning, setIsReturning] = useState(false)
@@ -148,7 +151,7 @@ export default function RequestWorkflowPage() {
     source: source === 'all' ? undefined : source,
     workflow: external ? 'approval' : 'monitoring',
   }, { pollingInterval: 30000, skipPollingIfUnfocused: true })
-  const error = queryError?.message || ''
+  const error = actionError || queryError?.message || ''
   const isInitialLoading = loading && !data
   // Navigate to editor/viewer
   const open = (row, mode) =>
@@ -156,8 +159,9 @@ export default function RequestWorkflowPage() {
       state: { returnTo: location.pathname },
     })
 
-  // Open Return Remark Modal (used from row Return icon & View Request drawer)
-  const handleOpenReturnModal = (req) => {
+  // Open Return /  Remark Modal
+  const handleOpenReturnModal = (req, action = 'return') => {
+    setRemarkAction(action)
     setReturningRequest(req)
     setReturnReason('')
     setReturnError('')
@@ -187,14 +191,25 @@ export default function RequestWorkflowPage() {
     setIsReturning(true)
     setReturnError('')
     try {
-      await returnResourceRequest(
-        returningRequest.request_id,
-        buildReturnPayload({ validation_notes: trimmedReason })
-      )
+      if (remarkAction === 'reject') {
+        await rejectResourceRequest(
+          returningRequest.request_id,
+          buildReturnPayload({ validation_notes: trimmedReason })
+        )
+      } else {
+        await returnResourceRequest(
+          returningRequest.request_id,
+          buildReturnPayload({ validation_notes: trimmedReason })
+        )
+      }
       const reqId = returningRequest.request_id
       setReturningRequest(null)
       setReturnReason('')
-      setSuccessToast(`Request #${reqId} has been returned.`)
+      setSuccessToast(
+        remarkAction === 'reject'
+          ? `Request #${reqId} has been rejected.`
+          : `Request #${reqId} has been returned.`
+      )
       setTimeout(() => setSuccessToast(null), 5000)
       refresh()
     } catch (err) {
@@ -204,17 +219,35 @@ export default function RequestWorkflowPage() {
     }
   }
 
-  // Drawer Action Handlers (Acknowledge & Forward to TrackingAid)
-  const handleValidateAndForwardFromDrawer = async (req) => {
+  // Drawer Action Handlers (Step 1: Validate -> Step 2: Forward to TrackingAid)
+  const handleValidateOnlyFromDrawer = async (req) => {
+    setActionError('')
     setIsProcessing(true)
     try {
       await validateResourceRequest(
         req.request_id,
-        buildValidationPayload({ validation_status: 'verified', validation_notes: 'Acknowledged via Inspection Drawer' })
+        buildValidationPayload({ validation_status: 'verified', validation_notes: 'Validated' })
       )
+      setInspectingRequest(null)
+      setSuccessToast(`Request #${req.request_id} has been validated.`)
+      setTimeout(() => setSuccessToast(null), 5000)
+      refresh()
+    } catch (err) {
+      setActionError(resourceRequestErrorMessage(err, 'Unable to validate request.'))
+      setInspectingRequest(null)
+      refresh()
+    } finally {
+      setIsProcessing(false)
+    }
+  }
+
+  const handleForwardOnlyFromDrawer = async (req) => {
+    setActionError('')
+    setIsProcessing(true)
+    try {
       await forwardResourceRequest(
         req.request_id,
-        buildForwardPayload({ forward_notes: 'Forwarded to TrackingAid via Inspection Drawer' })
+        buildForwardPayload({ validation_notes: 'Forwarded to TrackingAid' })
       )
       setInspectingRequest(null)
       setSuccessToast(`Request #${req.request_id} successfully acknowledged and forwarded to TrackingAid!`)
@@ -229,7 +262,40 @@ export default function RequestWorkflowPage() {
         refresh()
         return
       }
-      console.error(err)
+      setActionError(resourceRequestErrorMessage(err, 'Unable to forward request.'))
+      setInspectingRequest(null)
+      refresh()
+    } finally {
+      setIsProcessing(false)
+    }
+  }
+
+  const handleValidateAndForwardFromDrawer = async (req) => {
+    setActionError('')
+    setIsProcessing(true)
+    try {
+      await validateResourceRequest(
+        req.request_id,
+        buildValidationPayload({ validation_status: 'verified', validation_notes: 'Acknowledged' })
+      )
+      await forwardResourceRequest(
+        req.request_id,
+        buildForwardPayload({ forward_notes: 'Forwarded to TrackingAid' })
+      )
+      setInspectingRequest(null)
+      setSuccessToast(`Request #${req.request_id} successfully acknowledged and forwarded to TrackingAid!`)
+      setTimeout(() => setSuccessToast(null), 5000)
+      refresh()
+    } catch (err) {
+      const msg = String(err?.message || '')
+      if (err?.code === 'ECONNABORTED' || msg.toLowerCase().includes('timeout')) {
+        setInspectingRequest(null)
+        setSuccessToast(`Request #${req.request_id} has been acknowledged.`)
+        setTimeout(() => setSuccessToast(null), 5000)
+        refresh()
+        return
+      }
+      setActionError(resourceRequestErrorMessage(err, 'Unable to validate and forward request.'))
       setInspectingRequest(null)
       refresh()
     } finally {
@@ -246,9 +312,15 @@ export default function RequestWorkflowPage() {
     }
   }
 
+  const handleRejectFromDrawer = (req) => {
+    setInspectingRequest(null)
+    handleOpenReturnModal(req, 'reject')
+  }
+
   const handleCancelFromDrawer = async (req) => {
     const confirmed = window.confirm(`Are you sure you want to cancel Request #${req.request_id}?`)
     if (!confirmed) return
+    setActionError('')
     setIsProcessing(true)
     try {
       await cancelResourceRequest(req.request_id, { validation_notes: 'Cancelled from Inspection Drawer' })
@@ -257,8 +329,8 @@ export default function RequestWorkflowPage() {
       setTimeout(() => setSuccessToast(null), 5000)
       refresh()
     } catch (err) {
-      console.error(err)
-      alert(err.message || 'Failed to cancel request.')
+      setActionError(resourceRequestErrorMessage(err, 'Failed to cancel request.'))
+      setInspectingRequest(null)
     } finally {
       setIsProcessing(false)
     }
@@ -440,208 +512,208 @@ export default function RequestWorkflowPage() {
                   </td>
                 </tr>
               ) : (
-                    filteredRequests.map((row) => {
-                      const monitoringState = row.monitoring_status || {
-                        key: row.status?.key || 'acknowledged',
-                        label: row.status?.label || 'Acknowledged',
-                        tone: statusTone(row.status?.key || 'acknowledged'),
-                      }
-                      const isCompleted = monitoringState.key === 'delivered' || row.validation?.key === 'fulfilled'
-                      const isRejectedRow = monitoringState.key === 'rejected'
-                      const sourceBadge = getSourceBadge(row.request_source)
-                      const areaInfo = formatEvacuationArea(row.area)
-                      const qtyParts = getQuantityParts(row.need?.quantity, row.need?.unit, row.need?.quantity_text)
+                filteredRequests.map((row) => {
+                  const monitoringState = row.monitoring_status || {
+                    key: row.status?.key || 'acknowledged',
+                    label: row.status?.label || 'Acknowledged',
+                    tone: statusTone(row.status?.key || 'acknowledged'),
+                  }
+                  const isCompleted = monitoringState.key === 'delivered' || row.validation?.key === 'fulfilled'
+                  const isRejectedRow = monitoringState.key === 'rejected'
+                  const sourceBadge = getSourceBadge(row.request_source)
+                  const areaInfo = formatEvacuationArea(row.area)
+                  const qtyParts = getQuantityParts(row.need?.quantity, row.need?.unit, row.need?.quantity_text)
 
-                      return (
-                        <tr key={row.request_id}>
-                          {/* Request ID & Timestamp */}
-                          <td>
-                            <strong style={{ fontFamily: 'monospace', color: 'var(--color-text-1)', fontSize: '13px', whiteSpace: 'nowrap' }}>
-                              #{row.request_id}
-                            </strong>
-                            <div style={{ fontSize: '11px', color: 'var(--color-text-3)', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px', whiteSpace: 'nowrap' }}>
-                              <Clock size={10} />
-                              <span>{row.created_at || 'Recently submitted'}</span>
-                            </div>
-                          </td>
+                  return (
+                    <tr key={row.request_id}>
+                      {/* Request ID & Timestamp */}
+                      <td>
+                        <strong style={{ fontFamily: 'monospace', color: 'var(--color-text-1)', fontSize: '13px', whiteSpace: 'nowrap' }}>
+                          #{row.request_id}
+                        </strong>
+                        <div style={{ fontSize: '11px', color: 'var(--color-text-3)', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px', whiteSpace: 'nowrap' }}>
+                          <Clock size={10} />
+                          <span>{row.created_at || 'Recently submitted'}</span>
+                        </div>
+                      </td>
 
-                          {/* Requestor */}
-                          <td>
-                            <div style={{ fontWeight: 600, color: 'var(--color-text-1)', fontSize: '12.5px', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
-                              <User size={11} style={{ color: 'var(--color-text-3)', flexShrink: 0 }} />
-                              <span>{row.requestor_name || row.requested_by || 'Disaster Staff'}</span>
-                            </div>
-                            <div style={{ fontSize: '11px', color: 'var(--color-text-3)', marginTop: '2px', whiteSpace: 'nowrap' }}>
-                              {sourceBadge.label}
-                            </div>
-                          </td>
+                      {/* Requestor */}
+                      <td>
+                        <div style={{ fontWeight: 600, color: 'var(--color-text-1)', fontSize: '12.5px', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+                          <User size={11} style={{ color: 'var(--color-text-3)', flexShrink: 0 }} />
+                          <span>{row.requestor_name || row.requested_by || 'Disaster Staff'}</span>
+                        </div>
+                        <div style={{ fontSize: '11px', color: 'var(--color-text-3)', marginTop: '2px', whiteSpace: 'nowrap' }}>
+                          {sourceBadge.label}
+                        </div>
+                      </td>
 
-                          {/* Resource Needed (includes resource_type and item_name) */}
-                          <td>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              <div
-                                className="card-category-icon-box"
-                                style={{ width: '28px', height: '28px', borderRadius: '6px', flexShrink: 0 }}
-                              >
-                                <Box size={15} strokeWidth={2.2} />
-                              </div>
-                              <div>
-                                <div style={{ fontWeight: 650, color: 'var(--color-text-1)', fontSize: '13px', whiteSpace: 'nowrap' }}>
-                                  {row.need?.item_name || row.need?.type || 'Supplies'}
-                                </div>
-                                {row.need?.item_name && row.need?.type && row.need.item_name !== row.need.type && (
-                                  <div style={{ fontSize: '11px', color: 'var(--color-text-3)', whiteSpace: 'nowrap' }}>
-                                    {row.need.type}
-                                  </div>
-                                )}
-                              </div>
+                      {/* Resource Needed (includes resource_type and item_name) */}
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <div
+                            className="card-category-icon-box"
+                            style={{ width: '28px', height: '28px', borderRadius: '6px', flexShrink: 0 }}
+                          >
+                            <Box size={15} strokeWidth={2.2} />
+                          </div>
+                          <div>
+                            <div style={{ fontWeight: 650, color: 'var(--color-text-1)', fontSize: '13px', whiteSpace: 'nowrap' }}>
+                              {row.need?.item_name || row.need?.type || 'Supplies'}
                             </div>
-                          </td>
-
-                          {/* Quantity */}
-                          <td>
-                            <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px', whiteSpace: 'nowrap' }}>
-                              <strong style={{ fontSize: '14px', color: 'var(--color-text-1)' }}>
-                                {qtyParts.qty}
-                              </strong>
-                              <span style={{ fontSize: '11px', color: 'var(--color-text-3)' }}>
-                                {qtyParts.unit}
-                              </span>
-                            </div>
-                          </td>
-
-                          {/* Evacuation Area (looked up by evacuation_center_id -> evacuation center name) */}
-                          <td>
-                            <div style={{ fontWeight: 600, color: 'var(--color-text-2)', fontSize: '12.5px' }}>
-                              {areaInfo.title}
-                            </div>
-                            {areaInfo.subtitle && (
-                              <div style={{ fontSize: '11px', color: 'var(--color-text-3)', display: 'flex', alignItems: 'center', gap: '3px', marginTop: '2px' }}>
-                                <MapPin size={10} style={{ flexShrink: 0 }} />
-                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '180px' }} title={areaInfo.subtitle}>
-                                  {areaInfo.subtitle}
-                                </span>
+                            {row.need?.item_name && row.need?.type && row.need.item_name !== row.need.type && (
+                              <div style={{ fontSize: '11px', color: 'var(--color-text-3)', whiteSpace: 'nowrap' }}>
+                                {row.need.type}
                               </div>
                             )}
-                          </td>
+                          </div>
+                        </div>
+                      </td>
 
-                          {/* Description (and return remark when rejected) */}
-                          <td>
-                            <div
-                              className="rr-description-cell"
-                              title={row.description || 'No description provided'}
-                            >
-                              {row.description?.trim() ? row.description : '—'}
+                      {/* Quantity */}
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px', whiteSpace: 'nowrap' }}>
+                          <strong style={{ fontSize: '14px', color: 'var(--color-text-1)' }}>
+                            {qtyParts.qty}
+                          </strong>
+                          <span style={{ fontSize: '11px', color: 'var(--color-text-3)' }}>
+                            {qtyParts.unit}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Evacuation Area (looked up by evacuation_center_id -> evacuation center name) */}
+                      <td>
+                        <div style={{ fontWeight: 600, color: 'var(--color-text-2)', fontSize: '12.5px' }}>
+                          {areaInfo.title}
+                        </div>
+                        {areaInfo.subtitle && (
+                          <div style={{ fontSize: '11px', color: 'var(--color-text-3)', display: 'flex', alignItems: 'center', gap: '3px', marginTop: '2px' }}>
+                            <MapPin size={10} style={{ flexShrink: 0 }} />
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '180px' }} title={areaInfo.subtitle}>
+                              {areaInfo.subtitle}
+                            </span>
+                          </div>
+                        )}
+                      </td>
+
+                      {/* Description (and return remark when rejected) */}
+                      <td>
+                        <div
+                          className="rr-description-cell"
+                          title={row.description || 'No description provided'}
+                        >
+                          {row.description?.trim() ? row.description : '—'}
+                        </div>
+                        {!external && isRejectedRow && row.validation_notes && (
+                          <div className="rr-return-remark-tag" title={`Return remark: ${row.validation_notes}`}>
+                            Remark: {row.validation_notes}
+                          </div>
+                        )}
+                      </td>
+
+                      {/* Status */}
+                      <td>
+                        {external ? (
+                          <Badge tone={row.validation?.tone || 'gray'}>
+                            {row.validation?.label || 'Pending'}
+                          </Badge>
+                        ) : (
+                          <Badge tone={monitoringState.tone || statusTone(monitoringState.key)}>
+                            {monitoringState.label}
+                          </Badge>
+                        )}
+                      </td>
+
+                      {/* Tracking Reference (Monitoring only) */}
+                      {!external && (
+                        <td>
+                          <div
+                            style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-2)', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                            onClick={() => handleTrackLive(row)}
+                            title="Inspect live tracking"
+                          >
+                            {row.handoff?.label || 'Awaiting handoff'}
+                          </div>
+                          {(row.handoff?.tracking_reference || row.tracking_reference) && (
+                            <div style={{ fontSize: '10.5px', color: '#0284c7', fontFamily: 'monospace' }}>
+                              Ref: {row.handoff?.tracking_reference || row.tracking_reference}
                             </div>
-                            {!external && isRejectedRow && row.validation_notes && (
-                              <div className="rr-return-remark-tag" title={`Return remark: ${row.validation_notes}`}>
-                                Remark: {row.validation_notes}
-                              </div>
-                            )}
-                          </td>
-
-                          {/* Status */}
-                          <td>
-                            {external ? (
-                              <Badge tone={row.validation?.tone || 'gray'}>
-                                {row.validation?.label || 'Pending'}
-                              </Badge>
-                            ) : (
-                              <Badge tone={monitoringState.tone || statusTone(monitoringState.key)}>
-                                {monitoringState.label}
-                              </Badge>
-                            )}
-                          </td>
-
-                          {/* Tracking Reference (Monitoring only) */}
-                          {!external && (
-                            <td>
-                              <div
-                                style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-2)', cursor: 'pointer', whiteSpace: 'nowrap' }}
-                                onClick={() => handleTrackLive(row)}
-                                title="Inspect live tracking"
-                              >
-                                {row.handoff?.label || 'Awaiting handoff'}
-                              </div>
-                              {(row.handoff?.tracking_reference || row.tracking_reference) && (
-                                <div style={{ fontSize: '10.5px', color: '#0284c7', fontFamily: 'monospace' }}>
-                                  Ref: {row.handoff?.tracking_reference || row.tracking_reference}
-                                </div>
-                              )}
-                            </td>
                           )}
+                        </td>
+                      )}
 
-                          {/* Actions */}
-                          <td style={{ textAlign: 'right' }}>
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', justifyContent: 'flex-end', whiteSpace: 'nowrap' }}>
-                              {external ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="rr-icon-action-btn"
-                                    onClick={() => handleViewRequest(row)}
-                                    data-tooltip="View Request"
-                                    title="View Request"
-                                    aria-label="View Request"
-                                  >
-                                    <Eye size={15} />
-                                  </button>
-                                  {canApprove && (
-                                    <button
-                                      type="button"
-                                      className="rr-icon-action-btn is-danger"
-                                      onClick={() => handleOpenReturnModal(row)}
-                                      disabled={isProcessing}
-                                      data-tooltip="Return Request"
-                                      title="Return Request"
-                                      aria-label="Return Request"
-                                    >
-                                      <Undo2 size={15} />
-                                    </button>
-                                  )}
-                                </>
-                              ) : (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="rr-icon-action-btn"
-                                    onClick={() => handleTrackLive(row)}
-                                    data-tooltip="Live Tracking"
-                                    title="Live Tracking"
-                                    aria-label="Live Tracking"
-                                  >
-                                    <Truck size={15} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="rr-icon-action-btn"
-                                    onClick={() => handleViewRequest(row)}
-                                    data-tooltip="View Request"
-                                    title="View Request"
-                                    aria-label="View Request"
-                                  >
-                                    <Eye size={15} />
-                                  </button>
-                                  {canApprove && isCompleted && (
-                                    <button
-                                      type="button"
-                                      className="rr-icon-action-btn"
-                                      onClick={() => open(row, 'return')}
-                                      data-tooltip="Return Assets"
-                                      title="Return Assets"
-                                      aria-label="Return Assets"
-                                    >
-                                      <RotateCw size={15} />
-                                    </button>
-                                  )}
-                                </>
+                      {/* Actions */}
+                      <td style={{ textAlign: 'right' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', justifyContent: 'flex-end', whiteSpace: 'nowrap' }}>
+                          {external ? (
+                            <>
+                              <button
+                                type="button"
+                                className="rr-icon-action-btn"
+                                onClick={() => handleViewRequest(row)}
+                                data-tooltip="View Request"
+                                title="View Request"
+                                aria-label="View Request"
+                              >
+                                <Eye size={15} />
+                              </button>
+                              {canApprove && (
+                                <button
+                                  type="button"
+                                  className="rr-icon-action-btn is-danger"
+                                  onClick={() => handleOpenReturnModal(row)}
+                                  disabled={isProcessing}
+                                  data-tooltip="Return"
+                                  title="Return"
+                                  aria-label="Return"
+                                >
+                                  <Undo2 size={15} />
+                                </button>
                               )}
-                            </div>
-                          </td>
-                        </tr>
-                      )
-                    })
-                  )}
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                className="rr-icon-action-btn"
+                                onClick={() => handleTrackLive(row)}
+                                data-tooltip="Live Tracking"
+                                title="Live Tracking"
+                                aria-label="Live Tracking"
+                              >
+                                <Truck size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                className="rr-icon-action-btn"
+                                onClick={() => handleViewRequest(row)}
+                                data-tooltip="View Request"
+                                title="View Request"
+                                aria-label="View Request"
+                              >
+                                <Eye size={15} />
+                              </button>
+                              {canApprove && isCompleted && (
+                                <button
+                                  type="button"
+                                  className="rr-icon-action-btn"
+                                  onClick={() => open(row, 'return')}
+                                  data-tooltip="Return Assets"
+                                  title="Return Assets"
+                                  aria-label="Return Assets"
+                                >
+                                  <RotateCw size={15} />
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })
+              )}
             </tbody>
           </table>
         </div>
@@ -655,8 +727,11 @@ export default function RequestWorkflowPage() {
         isOpen={Boolean(inspectingRequest)}
         mode={drawerMode}
         onClose={() => setInspectingRequest(null)}
+        onValidate={handleValidateOnlyFromDrawer}
+        onForward={handleForwardOnlyFromDrawer}
         onValidateAndForward={handleValidateAndForwardFromDrawer}
         onReturn={handleReturnFromDrawer}
+        onReject={handleRejectFromDrawer}
         onCancel={handleCancelFromDrawer}
         onEdit={(req) => open(req, 'view')}
         canApprove={canApprove}
@@ -670,11 +745,11 @@ export default function RequestWorkflowPage() {
             className="modal-panel return-request-modal"
             role="dialog"
             aria-modal="true"
-            aria-label={`Return Request ${returningRequest.request_id}`}
+            aria-label={`${remarkAction === 'reject' ? 'Reject' : 'Return'} ${returningRequest.request_id}`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-head">
-              <h2>Return Request #{returningRequest.request_id}</h2>
+              <h2>{remarkAction === 'reject' ? 'Reject' : 'Return'} #{returningRequest.request_id}</h2>
               <button
                 type="button"
                 className="modal-close"
@@ -708,7 +783,7 @@ export default function RequestWorkflowPage() {
                 <div className="form-field full-width" style={{ marginTop: '12px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
                     <label htmlFor="return-reason-input" style={{ margin: 0 }}>
-                      Remark / Reason for Return <span className="req-star">*</span>
+                      {remarkAction === 'reject' ? 'Remark / Reason for Rejection' : 'Remark / Reason for Return'} <span className="req-star">*</span>
                     </label>
                     <span className={`rr-char-counter ${returnReason.length >= 100 ? 'is-limit' : ''}`}>
                       {returnReason.length}/100
@@ -723,7 +798,7 @@ export default function RequestWorkflowPage() {
                       setReturnReason(event.target.value.slice(0, 100))
                       if (returnError) setReturnError('')
                     }}
-                    placeholder="Enter remark or reason for returning this request (max 100 characters)..."
+                    placeholder={`Enter remark or reason for ${remarkAction === 'reject' ? 'rejecting' : 'returning'} this request (max 100 characters)...`}
                     className={`form-control ${returnError ? 'is-invalid' : ''}`}
                     autoFocus
                   />
@@ -746,11 +821,11 @@ export default function RequestWorkflowPage() {
                 >
                   {isReturning ? (
                     <>
-                      <Loader2 size={15} className="spin-icon" /> Returning...
+                      <Loader2 size={15} className="spin-icon" /> {remarkAction === 'reject' ? 'Rejecting...' : 'Returning...'}
                     </>
                   ) : (
                     <>
-                      <Undo2 size={15} /> Return Request
+                      <Undo2 size={15} /> {remarkAction === 'reject' ? 'Reject' : 'Return'}
                     </>
                   )}
                 </button>

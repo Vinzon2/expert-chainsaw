@@ -21,7 +21,7 @@ class ExternalResourceRequestWorkflow
             $reference = $n['source_reference'];
             $existing = ResourceRequest::query()->where('request_source', $source)->where('source_reference', $reference)->first();
             $current = $this->presenter->statusKey($existing?->validation_status ?? 'needs_validation');
-            $status = in_array($current, ['forwarded', 'fulfilled', 'cancelled'], true) ? $current : 'needs_validation';
+            $status = in_array($current, ['verified', 'forwarded', 'returned', 'fulfilled', 'cancelled'], true) ? $current : 'needs_validation';
             $id = $existing?->request_id ?: $this->query->nextRequestId();
             $typeId = ResourceRequest::resolveTypeId(
                 isset($v['resource_type_id']) ? (int) $v['resource_type_id'] : null,
